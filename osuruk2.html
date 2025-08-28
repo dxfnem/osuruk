@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Osuruk Perisi — Klasik Evren</title>
+<style>
+  :root{
+    --bg:#0f1324; --ink:#f2f5ff; --mut:#9aa3c7; --card:#151a2f; --acc:#70e0a8;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,Arial}
+  .screen{display:none;min-height:100dvh;padding:20px;place-items:center}
+  .screen.active{display:grid}
+  .card{background:var(--card);border:1px solid #21294b;border-radius:18px;padding:18px;max-width:980px;width:100%}
+  .title{font-size:28px;font-weight:800;margin:6px 0 14px}
+  .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  .btn{background:var(--acc);color:#082014;border:none;border-radius:14px;padding:12px 18px;font-weight:700;cursor:pointer}
+  .btn.secondary{background:#283159;color:var(--ink)}
+  .btn.ghost{background:transparent;border:1px solid #39406b;color:var(--ink)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  input[type=text]{padding:12px 14px;border-radius:12px;border:1px solid #2b3359;background:#0b1023;color:var(--ink);min-width:260px}
+  .hint{color:var(--mut);font-size:14px}
+
+  /* Oyun alanı */
+  #gameWrap{position:relative}
+  canvas{display:block;width:430px;max-width:94vw;height:auto;border:2px solid #242b4a;border-radius:16px;background:#8ad2ff}
+  #hud{position:absolute;left:0;top:0;width:100%;display:flex;justify-content:space-between;padding:8px 10px;pointer-events:none}
+  #scoreBox{font-weight:900;text-shadow:0 2px 6px rgba(0,0,0,.45)}
+  #coinBox{font-weight:900;color:#ffd24d;text-shadow:0 2px 6px rgba(0,0,0,.45)}
+  #hearts{margin-top:30px;font-size:22px}
+
+  /* Düzenle ekranı: yüz yerleşimi */
+  #facePreview{display:grid;place-items:center;gap:12px}
+  .fairyDemo{position:relative;width:240px;height:240px;border-radius:16px;background:#ffd6f0;border:2px dashed #ffffff22}
+  #faceCrop{position:absolute;left:var(--fx,90px);top:var(--fy,78px);width:var(--fs,64px);height:var(--fs,64px);border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px #fff7}
+  #faceCrop img{width:100%;height:100%;object-fit:cover}
+  .slider{width:240px}
+</style>
+</head>
+<body>
+
+<!-- 1) İSİM GİRİŞİ (GİZLİ ADMIN ŞİFRESİ VAR, AMA GÖSTERMEZ) -->
+<section id="nameScreen" class="screen active">
+  <div class="card">
+    <div class="title">Osuruk Perisi</div>
+    <p class="hint">İsmini yaz ve başla.</p>
+    <div class="row">
+      <input id="playerName" type="text" placeholder="İsmin"/>
+      <button class="btn" id="btnStart">Başla</button>
+    </div>
+  </div>
+</section>
+
+<!-- 2) ANA MENÜ -->
+<section id="menuScreen" class="screen">
+  <div class="card" style="text-align:center">
+    <div class="title">Hoş geldin, <span id="dispName">Oyuncu</span>!</div>
+    <div class="row" style="justify-content:center">
+      <button class="btn" id="btnPlay">Oyna</button>
+      <button class="btn secondary" id="btnEdit">Düzenle (Yüz)</button>
+      <button class="btn secondary" id="btnShop">Dükkan</button>
+      <button class="btn ghost" id="btnWorlds">Evrenler</button>
+    </div>
+  </div>
+</section>
+
+<!-- 3) DÜZENLE (PERİ + YÜZ)  →  1. görsel perinin kendisi; 2.'deki yüz boşluğuna kendi fotoğrafın konur  -->
+<section id="editScreen" class="screen">
+  <div class="card">
+    <div class="title">Peri Yüzünü Ayarla</div>
+    <div class="row">
+      <div style="min-width:260px">
+        <div class="hint">1) <b>Peri Baz Görseli</b> (gönderdiğin 1. resim):</div>
+        <input id="fairyFile" type="file" accept="image/*" class="btn ghost"/>
+      </div>
+      <div style="min-width:260px">
+        <div class="hint">2) <b>Kendi Yüzün</b> (2. resimdeki boşluğa):</div>
+        <input id="faceFile" type="file" accept="image/*" class="btn ghost"/>
+      </div>
+    </div>
+    <div id="facePreview" style="margin-top:12px">
+      <div class="fairyDemo" id="demoBox">
+        <img id="demoFairy" alt="peri" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;"/>
+        <div id="faceCrop"><img id="demoFace" alt="yüz"></div>
+      </div>
+      <input id="fx" class="slider" type="range" min="40" max="140" value="90">
+      <input id="fy" class="slider" type="range" min="58" max="150" value="78">
+      <input id="fs" class="slider" type="range" min="48" max="92"  value="64">
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn" id="btnSaveFace">Kaydet</button>
+      <button class="btn secondary" id="btnBackMenu1">Ana Menü</button>
+    </div>
+    <p class="hint">Not: Konum/ölçek ayarları oyun içindeki periye aynen uygulanır.</p>
+  </div>
+</section>
+
+<!-- 4) DÜKKAN (fiyatlar kesin) -->
+<section id="shopScreen" class="screen">
+  <div class="card">
+    <div class="title">Dükkan</div>
+    <p>Coin: <b id="shopCoins">0</b></p>
+    <div class="row">
+      <div class="card" style="min-width:240px">
+        <b>💜 Mor İksir</b>
+        <div class="hint">3 sn boyunca yeşil borulardan hasarsız geçiş</div>
+        <div>Fiyat: <b>150</b></div>
+        <button class="btn" id="buyPurple">Satın Al</button>
+      </div>
+      <div class="card" style="min-width:240px">
+        <b>💙 Mavi İksir</b>
+        <div class="hint">Peri boyu geçici küçülür</div>
+        <div>Fiyat: <b>100</b></div>
+        <button class="btn" id="buyBlue">Satın Al</button>
+      </div>
+      <div class="card" style="min-width:240px">
+        <b>💛 Sarı İksir</b>
+        <div class="hint">Canları 3'e doldurur</div>
+        <div>Fiyat: <b>200</b></div>
+        <button class="btn" id="buyYellow">Satın Al</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:6px"><button class="btn secondary" id="btnBackMenu2">Ana Menü</button></div>
+  </div>
+</section>
+
+<!-- 5) EVRENLER (şimdilik sadece Klasik aktif) -->
+<section id="worldScreen" class="screen">
+  <div class="card">
+    <div class="title">Evrenler</div>
+    <div class="row">
+      <button class="btn" id="wClassic">Klasik (10 boru)</button>
+      <button class="btn" id="wDark" disabled>Karanlık (20 boru)</button>
+      <button class="btn" id="wGlitch" disabled>Glitch (20 boru)</button>
+      <button class="btn" id="wSweet" disabled>Tatlı (10 boru)</button>
+      <button class="btn" id="wBoss" disabled>Boss</button>
+    </div>
+    <div class="row"><button class="btn secondary" id="btnBackMenu3">Ana Menü</button></div>
+  </div>
+</section>
+
+<!-- 6) OYUN EKRANI (Klasik) -->
+<section id="gameScreen" class="screen">
+  <div id="gameWrap">
+    <canvas id="cv" width="432" height="720"></canvas>
+    <div id="hud">
+      <div>
+        <div id="scoreBox">Skor: <span id="sc">0</span></div>
+        <div id="hearts">❤️❤️❤️</div>
+      </div>
+      <div id="coinBox">💰 <span id="cn">0</span></div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button class="btn secondary" id="pauseBtn">Duraklat</button>
+    <button class="btn ghost" id="toMenuBtn">Ana Menü</button>
+  </div>
+</section>
+
+<!-- 7) LEVEL SONU / GAME OVER -->
+<section id="overScreen" class="screen">
+  <div class="card" style="text-align:center">
+    <div class="title" id="overTitle">Oyun Bitti</div>
+    <p id="overDesc" class="hint"></p>
+    <p><b>Skor:</b> <span id="finalScore">0</span> — <b>Son Rekor:</b> <span id="bestScore">0</span></p>
+    <div class="row">
+      <button class="btn" id="retryBtn">Tekrar Oyna</button>
+      <button class="btn secondary" id="recordBtn">Rekor Kır</button>
+      <button class="btn ghost" id="nextBtn" disabled>Sonraki Level</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn ghost" id="overMenuBtn">Ana Menü</button>
+      <button class="btn ghost" id="overShopBtn">Dükkan</button>
+      <button class="btn ghost" id="overWorldBtn">Evrenler</button>
+    </div>
+  </div>
+</section>
+
+<script>
+// ============= DURUM =============
+let S={
+  name:"",
+  admin:false,
+  coins:0,
+  best:Number(localStorage.getItem('op_best')||0),
+  face:{data:null,x:90,y:78,s:64},
+  fairy:{img:null},
+  unlocked:{classic:true,dark:false,glitch:false,sweet:false,boss:false}
+};
+
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
+function syncCoins(){document.getElementById('cn').textContent=S.coins;document.getElementById('shopCoins').textContent=S.coins;}
+function syncLocks(){const set=(id,open)=>{const b=document.getElementById(id);b.disabled=!open;};if(S.admin){set('wDark',true);set('wGlitch',true);set('wSweet',true);set('wBoss',true);return;}set('wDark',S.unlocked.dark);set('wGlitch',S.unlocked.glitch);set('wSweet',S.unlocked.sweet);set('wBoss',S.unlocked.boss);}
+
+// ============= İSİM + GİZLİ ADMIN =============
+const SECRET='jungkookun ayak terligi';
+document.getElementById('btnStart').onclick=()=>{
+  const v=document.getElementById('playerName').value.trim();
+  if(!v){alert('İsim girmek zorunlu!');return;}
+  S.name=v; if(v.toLowerCase()===SECRET) S.admin=true; // gizli, ekranda göstermiyoruz
+  document.getElementById('dispName').textContent=S.name; syncLocks(); show('menuScreen');
+};
+
+// ============= MENÜ BUTONLARI =============
+document.getElementById('btnPlay').onclick=()=>startClassic();
+document.getElementById('btnEdit').onclick=()=>show('editScreen');
+document.getElementById('btnShop').onclick=()=>{syncCoins();show('shopScreen');};
+document.getElementById('btnWorlds').onclick=()=>{syncLocks();show('worldScreen');};
+document.getElementById('btnBackMenu1').onclick=()=>show('menuScreen');
+document.getElementById('btnBackMenu2').onclick=()=>show('menuScreen');
+document.getElementById('btnBackMenu3').onclick=()=>show('menuScreen');
+
+document.getElementById('wClassic').onclick=()=>startClassic();
+document.getElementById('wDark').onclick=()=>alert('Karanlık evren bir sonraki parçada gelecek.');
+document.getElementById('wGlitch').onclick=()=>alert('Glitch evren sonra.');
+document.getElementById('wSweet').onclick=()=>alert('Tatlı evren sonra.');
+document.getElementById('wBoss').onclick=()=>alert('Boss sonra.');
+
+// ============= DÜKKAN =============
+function buy(cost,what){if(S.coins<cost){alert('Yetersiz coin!');return;}S.coins-=cost;syncCoins();alert(what+' alındı! (etkiler sonraki adımda etkin)');}
+document.getElementById('buyPurple').onclick=()=>buy(150,'Mor İksir');
+document.getElementById('buyBlue').onclick=()=>buy(100,'Mavi İksir');
+document.getElementById('buyYellow').onclick=()=>buy(200,'Sarı İksir');
+
+// ============= DÜZENLE: PERİ + YÜZ =============
+const demoFairy=document.getElementById('demoFairy');
+const demoFace=document.getElementById('demoFace');
+['fx','fy','fs'].forEach(id=>document.getElementById(id).oninput=applyFaceCSS);
+applyFaceCSS();
+function applyFaceCSS(){const crop=document.getElementById('faceCrop');crop.style.setProperty('--fx',document.getElementById('fx').value+'px');crop.style.setProperty('--fy',document.getElementById('fy').value+'px');crop.style.setProperty('--fs',document.getElementById('fs').value+'px');}
+document.getElementById('fairyFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=v=>{demoFairy.src=v.target.result; const img=new Image(); img.onload=()=>{S.fairy.img=img;}; img.src=v.target.result;};r.readAsDataURL(f);} 
+document.getElementById('faceFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=v=>{demoFace.src=v.target.result; S.face.data=v.target.result;};r.readAsDataURL(f);} 
+document.getElementById('btnSaveFace').onclick=()=>{S.face.x=+document.getElementById('fx').value;S.face.y=+document.getElementById('fy').value;S.face.s=+document.getElementById('fs').value;alert('Yüz kaydedildi!');}
+
+// ============= OYUN (FLAPPY KALİTESİNDE) =============
+const cv=document.getElementById('cv'); const g=cv.getContext('2d');
+let running=false, paused=false;
+let fairy, pipes, coins;
+let score=0, lives=3, inv=false; let frames=0; let passed=0; const TARGET_PIPES=10; // Klasik 10 boru
+
+// WebAudio: pırt, uh, coin (mp3 gereksiz)
+const AC=window.AudioContext||window.webkitAudioContext; const ac=new AC();
+function tone(f=440,d=0.08,type='square',gain=0.05){const o=ac.createOscillator(), g1=ac.createGain();o.type=type;o.frequency.value=f;g1.gain.value=gain;o.connect(g1);g1.connect(ac.destination);o.start();o.stop(ac.currentTime+d);} 
+const sFart=()=>{tone(130,0.06,'sawtooth',0.06); setTimeout(()=>tone(90,0.08,'sawtooth',0.05),40);} 
+const sHit =()=>tone(180,0.18,'triangle',0.07);
+const sCoin=()=>{tone(760,0.05,'square',0.05); setTimeout(()=>tone(980,0.05,'square',0.04),60);} 
+
+function setHUD(){document.getElementById('sc').textContent=score;document.getElementById('hearts').textContent='❤'.repeat(lives)||'♡';syncCoins();}
+
+function startClassic(){
+  // Zorunlu: kullanıcı peri görseli yüklemiş olmalı
+  if(!S.fairy.img){alert('Düzenle bölümünden peri görselini yükle! (1. gönderdiğin resim)');show('editScreen');return;}
+  running=true; paused=false; frames=0; score=0; lives=3; inv=false; passed=0;
+  pipes=[]; coins=[];
+  fairy={x:120,y:cv.height*0.45,vy:0,r:22,scale:1};
+  setHUD(); show('gameScreen');
+  loop();
+}
+
+function spawnPipe(){
+  const gap=150; const minTop=80; const maxTop=cv.height-260; const top=minTop+Math.random()*(maxTop-minTop);
+  const p={x:cv.width+20,w:68,top:top,gap:gap,passed:false}; pipes.push(p);
+  // coin boru boşluğunda
+  coins.push({x:p.x+p.w+40,y:p.top+p.gap*0.5+(Math.random()*40-20),r:11,got:false});
+}
+
+function loop(){ if(!running) return; requestAnimationFrame(loop); if(paused) return; update(); draw(); }
+
+function update(){
+  frames++;
+  // Yerçekimi
+  fairy.vy+=0.48; fairy.y+=fairy.vy; if(fairy.y>cv.height-36){fairy.y=cv.height-36; fairy.vy=0; collide();}
+  if(fairy.y<16){fairy.y=16; fairy.vy=0;}
+  // Spawn: her ~1.4sn
+  if(frames%84===0 && passed<TARGET_PIPES) spawnPipe();
+  // Hareket
+  pipes.forEach(p=>p.x-=2.6); coins.forEach(c=>c.x-=2.6);
+  // Çarpışma kesin (daire-dikdörtgen)
+  pipes.forEach(p=>{
+    const topR={x:p.x,y:0,w:p.w,h:p.top};
+    const botR={x:p.x,y:p.top+p.gap,w:p.w,h:cv.height-(p.top+p.gap)};
+    if(circleRect(fairy,topR)||circleRect(fairy,botR)) collide();
+    if(!p.passed && p.x+p.w<fairy.x){ p.passed=true; passed++; score++; }
+  });
+  // Coin
+  coins.forEach(c=>{ if(!c.got && dist(fairy.x,fairy.y,c.x,c.y)<fairy.r+c.r){ c.got=true; S.coins++; sCoin(); }});
+  // Bitiş
+  if(passed>=TARGET_PIPES){ finishLevel(); }
+  setHUD();
+}
+
+function draw(){
+  // Gökyüzü
+  const sky=g.createLinearGradient(0,0,0,cv.height); sky.addColorStop(0,'#86d6ff'); sky.addColorStop(1,'#cbeeff'); g.fillStyle=sky; g.fillRect(0,0,cv.width,cv.height);
+  // Borular (klasik yeşil + ışık/gölge)
+  pipes.forEach(p=>{ pipe(p.x,0,p.w,p.top,'#2ecc71'); pipe(p.x,p.top+p.gap,p.w,cv.height-(p.top+p.gap),'#2ecc71'); });
+  // Coin
+  coins.forEach(c=>{ if(c.got) return; g.fillStyle='#ffd24d'; g.beginPath(); g.arc(c.x,c.y,c.r,0,Math.PI*2); g.fill(); g.strokeStyle='#8b6a00'; g.lineWidth=2; g.stroke(); });
+  // Peri sprite
+  drawFairy(fairy.x,fairy.y,fairy.scale);
+  // Osuruk puff (zıplarken)
+  if(fairy.vy<-0.2){ g.fillStyle='rgba(60,255,120,.30)'; g.beginPath(); g.arc(fairy.x-30,fairy.y+4,14,0,Math.PI*2); g.fill(); }
+}
+
+function pipe(x,y,w,h,color){ g.fillStyle=color; g.fillRect(x,y,w,h); g.fillStyle='rgba(255,255,255,.23)'; g.fillRect(x+5,y,7,h); g.fillStyle='rgba(0,0,0,.18)'; g.fillRect(x+w-7,y,7,h); }
+
+function drawFairy(x,y,sc){
+  const sz=84*sc; const ox=x-sz*0.5, oy=y-sz*0.56; // peri resmi
+  if(S.fairy.img){ g.drawImage(S.fairy.img,ox,oy,sz,sz); }
+  // yüz (daire maske) — 2. görseldeki boşluğa hizalamak için edit ayarları kullan
+  if(S.face.data){ const size=S.face.s*(sc*0.7); const cx=ox+(S.face.x-40)*0.9; const cy=oy+(S.face.y-50)*0.9; drawCircleImage(S.face.data,cx,cy,size); }
+}
+
+function drawCircleImage(src,x,y,size){ const r=size/2; const img=new Image(); img.src=src; g.save(); g.beginPath(); g.arc(x+r,y+r,r,0,Math.PI*2); g.clip(); g.drawImage(img,x,y,size,size); g.restore(); }
+
+function circleRect(c,r){ const nx=Math.max(r.x,Math.min(c.x,r.x+r.w)); const ny=Math.max(r.y,Math.min(c.y,r.y+r.h)); const dx=c.x-nx, dy=c.y-ny; return (dx*dx+dy*dy) < (c.r*c.r); }
+function dist(a,b,c,d){ return Math.hypot(a-c,b-d); }
+
+function collide(){ if(inv) return; lives--; sHit(); inv=true; setTimeout(()=>inv=false,3000); if(lives<=0) gameOver(); }
+
+function gameOver(){
+  running=false;
+  const bully=`${S.name}, bunu bile mi yapamadın mı? 5 yaşında çocuk olsa senden iyi oynar.`;
+  showOver('Oyun Bitti',bully,false);
+}
+
+function finishLevel(){
+  running=false; S.unlocked.dark=true; syncLocks();
+  showOver('Seviye Bitti','Başarmanı beklemezdim… bunu geçsen de bir sonrakini geçemezsin kesin ahahahah',true);
+}
+
+function showOver(title,desc,canNext){
+  if(score>S.best){ S.best=score; localStorage.setItem('op_best',String(S.best)); }
+  document.getElementById('overTitle').textContent=title;
+  document.getElementById('overDesc').textContent=desc;
+  document.getElementById('finalScore').textContent=score;
+  document.getElementById('bestScore').textContent=S.best;
+  document.getElementById('nextBtn').disabled=!canNext;
+  show('overScreen');
+}
+
+// Over butonları
+['retryBtn','recordBtn','nextBtn','overMenuBtn','overShopBtn','overWorldBtn'].forEach(id=>{
+  document.getElementById(id).onclick=()=>{
+    if(id==='retryBtn') startClassic();
+    else if(id==='recordBtn'){ running=true; paused=false; show('gameScreen'); loop(); }
+    else if(id==='nextBtn') show('worldScreen');
+    else if(id==='overMenuBtn') show('menuScreen');
+    else if(id==='overShopBtn'){ syncCoins(); show('shopScreen'); }
+    else if(id==='overWorldBtn'){ syncLocks(); show('worldScreen'); }
+  };
+});
+
+// Kontroller: Space / tık
+window.addEventListener('keydown',e=>{ if(e.code==='Space'){ jump(); } });
+cv.addEventListener('pointerdown',()=>jump());
+function jump(){ if(!running){return;} fairy.vy=-7.6; sFart(); }
+
+document.getElementById('pauseBtn').onclick=()=>paused=!paused;
+document.getElementById('toMenuBtn').onclick=()=>{ running=false; show('menuScreen'); };
+</script>
+</body>
+</html><!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Osuruk Perisi — Klasik Evren</title>
+<style>
+  :root{
+    --bg:#0f1324; --ink:#f2f5ff; --mut:#9aa3c7; --card:#151a2f; --acc:#70e0a8;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,Arial}
+  .screen{display:none;min-height:100dvh;padding:20px;place-items:center}
+  .screen.active{display:grid}
+  .card{background:var(--card);border:1px solid #21294b;border-radius:18px;padding:18px;max-width:980px;width:100%}
+  .title{font-size:28px;font-weight:800;margin:6px 0 14px}
+  .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  .btn{background:var(--acc);color:#082014;border:none;border-radius:14px;padding:12px 18px;font-weight:700;cursor:pointer}
+  .btn.secondary{background:#283159;color:var(--ink)}
+  .btn.ghost{background:transparent;border:1px solid #39406b;color:var(--ink)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  input[type=text]{padding:12px 14px;border-radius:12px;border:1px solid #2b3359;background:#0b1023;color:var(--ink);min-width:260px}
+  .hint{color:var(--mut);font-size:14px}
+
+  /* Oyun alanı */
+  #gameWrap{position:relative}
+  canvas{display:block;width:430px;max-width:94vw;height:auto;border:2px solid #242b4a;border-radius:16px;background:#8ad2ff}
+  #hud{position:absolute;left:0;top:0;width:100%;display:flex;justify-content:space-between;padding:8px 10px;pointer-events:none}
+  #scoreBox{font-weight:900;text-shadow:0 2px 6px rgba(0,0,0,.45)}
+  #coinBox{font-weight:900;color:#ffd24d;text-shadow:0 2px 6px rgba(0,0,0,.45)}
+  #hearts{margin-top:30px;font-size:22px}
+
+  /* Düzenle ekranı: yüz yerleşimi */
+  #facePreview{display:grid;place-items:center;gap:12px}
+  .fairyDemo{position:relative;width:240px;height:240px;border-radius:16px;background:#ffd6f0;border:2px dashed #ffffff22}
+  #faceCrop{position:absolute;left:var(--fx,90px);top:var(--fy,78px);width:var(--fs,64px);height:var(--fs,64px);border-radius:50%;overflow:hidden;box-shadow:0 0 0 2px #fff7}
+  #faceCrop img{width:100%;height:100%;object-fit:cover}
+  .slider{width:240px}
+  /* Karanlık evren arka plan yükleyici küçük stil */
+  #darkBgPreview{width:220px;height:120px;object-fit:cover;border-radius:10px;border:1px solid #2b3359;display:none}
+</style>
+</head>
+<body>
+
+<!-- 1) İSİM GİRİŞİ (GİZLİ ADMIN ŞİFRESİ VAR, AMA GÖSTERMEZ) -->
+<section id="nameScreen" class="screen active">
+  <div class="card">
+    <div class="title">Osuruk Perisi</div>
+    <p class="hint">İsmini yaz ve başla.</p>
+    <div class="row">
+      <input id="playerName" type="text" placeholder="İsmin"/>
+      <button class="btn" id="btnStart">Başla</button>
+    </div>
+  </div>
+</section>
+
+<!-- 2) ANA MENÜ -->
+<section id="menuScreen" class="screen">
+  <div class="card" style="text-align:center">
+    <div class="title">Hoş geldin, <span id="dispName">Oyuncu</span>!</div>
+    <div class="row" style="justify-content:center">
+      <button class="btn" id="btnPlay">Oyna</button>
+      <button class="btn secondary" id="btnEdit">Düzenle (Yüz)</button>
+      <button class="btn secondary" id="btnShop">Dükkan</button>
+      <button class="btn ghost" id="btnWorlds">Evrenler</button>
+    </div>
+  </div>
+</section>
+
+<!-- 3) DÜZENLE (PERİ + YÜZ)  →  1. görsel perinin kendisi; 2.'deki yüz boşluğuna kendi fotoğrafın konur  -->
+<section id="editScreen" class="screen">
+  <div class="card">
+    <div class="title">Peri Yüzünü Ayarla</div>
+    <div class="row">
+      <div style="min-width:260px">
+        <div class="hint">1) <b>Peri Baz Görseli</b> (gönderdiğin 1. resim):</div>
+        <input id="fairyFile" type="file" accept="image/*" class="btn ghost"/>
+      </div>
+      <div style="min-width:260px">
+        <div class="hint">2) <b>Kendi Yüzün</b> (2. resimdeki boşluğa):</div>
+        <input id="faceFile" type="file" accept="image/*" class="btn ghost"/>
+      </div>
+    </div>
+    <div id="facePreview" style="margin-top:12px">
+      <div class="fairyDemo" id="demoBox">
+        <img id="demoFairy" alt="peri" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;"/>
+        <div id="faceCrop"><img id="demoFace" alt="yüz"></div>
+      </div>
+      <input id="fx" class="slider" type="range" min="40" max="140" value="90">
+      <input id="fy" class="slider" type="range" min="58" max="150" value="78">
+      <input id="fs" class="slider" type="range" min="48" max="92"  value="64">
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn" id="btnSaveFace">Kaydet</button>
+      <button class="btn secondary" id="btnBackMenu1">Ana Menü</button>
+    </div>
+    <p class="hint">Not: Konum/ölçek ayarları oyun içindeki periye aynen uygulanır.</p>
+  </div>
+</section>
+
+<!-- 4) DÜKKAN (fiyatlar kesin) -->
+<section id="shopScreen" class="screen">
+  <div class="card">
+    <div class="title">Dükkan</div>
+    <p>Coin: <b id="shopCoins">0</b></p>
+    <div class="row">
+      <div class="card" style="min-width:240px">
+        <b>💜 Mor İksir</b>
+        <div class="hint">3 sn boyunca yeşil borulardan hasarsız geçiş</div>
+        <div>Fiyat: <b>150</b></div>
+        <button class="btn" id="buyPurple">Satın Al</button>
+      </div>
+      <div class="card" style="min-width:240px">
+        <b>💙 Mavi İksir</b>
+        <div class="hint">Peri boyu geçici küçülür</div>
+        <div>Fiyat: <b>100</b></div>
+        <button class="btn" id="buyBlue">Satın Al</button>
+      </div>
+      <div class="card" style="min-width:240px">
+        <b>💛 Sarı İksir</b>
+        <div class="hint">Canları 3'e doldurur</div>
+        <div>Fiyat: <b>200</b></div>
+        <button class="btn" id="buyYellow">Satın Al</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:6px"><button class="btn secondary" id="btnBackMenu2">Ana Menü</button></div>
+  </div>
+</section>
+
+<!-- 5) EVRENLER -->
+<section id="worldScreen" class="screen">
+  <div class="card">
+    <div class="title">Evrenler</div>
+    <div class="row">
+      <button class="btn" id="wClassic">Klasik (10 boru)</button>
+      <button class="btn" id="wDark" disabled>Karanlık (20 boru)</button>
+      <button class="btn" id="wGlitch" disabled>Glitch (20 boru)</button>
+      <button class="btn" id="wSweet" disabled>Tatlı (10 boru)</button>
+      <button class="btn" id="wBoss" disabled>Boss</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <div>
+        <div class="hint">Karanlık evren için arka planını yükle (gönderdiğin karanlık orman resmi):</div>
+        <input id="darkBgFile" type="file" accept="image/*" class="btn ghost"/>
+      </div>
+      <img id="darkBgPreview" alt="karanlık arka plan önizleme"/>
+    </div>
+    <div class="row"><button class="btn secondary" id="btnBackMenu3">Ana Menü</button></div>
+  </div>
+</section>
+
+<!-- 6) OYUN EKRANI (Klasik / Karanlık ortak) --> (Klasik) -->
+<section id="gameScreen" class="screen">
+  <div id="gameWrap">
+    <canvas id="cv" width="432" height="720"></canvas>
+    <div id="hud">
+      <div>
+        <div id="scoreBox">Skor: <span id="sc">0</span></div>
+        <div id="hearts">❤️❤️❤️</div>
+      </div>
+      <div id="coinBox">💰 <span id="cn">0</span></div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button class="btn secondary" id="pauseBtn">Duraklat</button>
+    <button class="btn ghost" id="toMenuBtn">Ana Menü</button>
+  </div>
+</section>
+
+<!-- 7) LEVEL SONU / GAME OVER -->
+<section id="overScreen" class="screen">
+  <div class="card" style="text-align:center">
+    <div class="title" id="overTitle">Oyun Bitti</div>
+    <p id="overDesc" class="hint"></p>
+    <p><b>Skor:</b> <span id="finalScore">0</span> — <b>Son Rekor:</b> <span id="bestScore">0</span></p>
+    <div class="row">
+      <button class="btn" id="retryBtn">Tekrar Oyna</button>
+      <button class="btn secondary" id="recordBtn">Rekor Kır</button>
+      <button class="btn ghost" id="nextBtn" disabled>Sonraki Level</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn ghost" id="overMenuBtn">Ana Menü</button>
+      <button class="btn ghost" id="overShopBtn">Dükkan</button>
+      <button class="btn ghost" id="overWorldBtn">Evrenler</button>
+    </div>
+  </div>
+</section>
+
+<script>
+// ============= DURUM =============
+let S={
+  name:"",
+  admin:false,
+  coins:0,
+  best:Number(localStorage.getItem('op_best')||0),
+  face:{data:null,x:90,y:78,s:64},
+  fairy:{img:null},
+  unlocked:{classic:true,dark:false,glitch:false,sweet:false,boss:false}
+};
+
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
+function syncCoins(){document.getElementById('cn').textContent=S.coins;document.getElementById('shopCoins').textContent=S.coins;}
+function syncLocks(){const set=(id,open)=>{const b=document.getElementById(id);b.disabled=!open;};if(S.admin){set('wDark',true);set('wGlitch',true);set('wSweet',true);set('wBoss',true);return;}set('wDark',S.unlocked.dark);set('wGlitch',S.unlocked.glitch);set('wSweet',S.unlocked.sweet);set('wBoss',S.unlocked.boss);}
+
+// ============= İSİM + GİZLİ ADMIN =============
+const SECRET='jungkookun ayak terligi';
+document.getElementById('btnStart').onclick=()=>{
+  const v=document.getElementById('playerName').value.trim();
+  if(!v){alert('İsim girmek zorunlu!');return;}
+  S.name=v; if(v.toLowerCase()===SECRET) S.admin=true; // gizli, ekranda göstermiyoruz
+  document.getElementById('dispName').textContent=S.name; syncLocks(); show('menuScreen');
+};
+
+// ============= MENÜ BUTONLARI =============
+document.getElementById('btnPlay').onclick=()=>startClassic();
+document.getElementById('btnEdit').onclick=()=>show('editScreen');
+document.getElementById('btnShop').onclick=()=>{syncCoins();show('shopScreen');};
+document.getElementById('btnWorlds').onclick=()=>{syncLocks();show('worldScreen');};
+document.getElementById('btnBackMenu1').onclick=()=>show('menuScreen');
+document.getElementById('btnBackMenu2').onclick=()=>show('menuScreen');
+document.getElementById('btnBackMenu3').onclick=()=>show('menuScreen');
+
+document.getElementById('wClassic').onclick=()=>startClassic();
+document.getElementById('wDark').onclick=()=>startDark();
+document.getElementById('wGlitch').onclick=()=>alert('Glitch evren sonra.');
+document.getElementById('wSweet').onclick=()=>alert('Tatlı evren sonra.');
+document.getElementById('wBoss').onclick=()=>alert('Boss sonra.');
+
+// ============= DÜKKAN =============
+function buy(cost,what){if(S.coins<cost){alert('Yetersiz coin!');return;}S.coins-=cost;syncCoins();alert(what+' alındı! (etkiler sonraki adımda etkin)');}
+document.getElementById('buyPurple').onclick=()=>buy(150,'Mor İksir');
+document.getElementById('buyBlue').onclick=()=>buy(100,'Mavi İksir');
+document.getElementById('buyYellow').onclick=()=>buy(200,'Sarı İksir');
+
+// ============= DÜZENLE: PERİ + YÜZ =============
+const demoFairy=document.getElementById('demoFairy');
+const demoFace=document.getElementById('demoFace');
+['fx','fy','fs'].forEach(id=>document.getElementById(id).oninput=applyFaceCSS);
+applyFaceCSS();
+function applyFaceCSS(){const crop=document.getElementById('faceCrop');crop.style.setProperty('--fx',document.getElementById('fx').value+'px');crop.style.setProperty('--fy',document.getElementById('fy').value+'px');crop.style.setProperty('--fs',document.getElementById('fs').value+'px');}
+document.getElementById('fairyFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=v=>{demoFairy.src=v.target.result; const img=new Image(); img.onload=()=>{S.fairy.img=img;}; img.src=v.target.result;};r.readAsDataURL(f);} 
+document.getElementById('faceFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=v=>{demoFace.src=v.target.result; S.face.data=v.target.result;};r.readAsDataURL(f);} 
+document.getElementById('btnSaveFace').onclick=()=>{S.face.x=+document.getElementById('fx').value;S.face.y=+document.getElementById('fy').value;S.face.s=+document.getElementById('fs').value;alert('Yüz kaydedildi!');}
+
+// ============= OYUN (FLAPPY KALİTESİNDE) =============
+const cv=document.getElementById('cv'); const g=cv.getContext('2d');
+let running=false, paused=false; let currentWorld='classic';
+let fairy, pipes, coins;
+let score=0, lives=3, inv=false; let frames=0; let passed=0; let TARGET_PIPES=10; 
+let midPauseDone=false; // Karanlık evrenin 10/20 noktasında duraklama
+
+// WebAudio: pırt, uh, coin + arka plan müzikleri
+const AC=window.AudioContext||window.webkitAudioContext; const ac=new AC();
+function tone(f=440,d=0.08,type='square',gain=0.05){const o=ac.createOscillator(), g1=ac.createGain();o.type=type;o.frequency.value=f;g1.gain.value=gain;o.connect(g1);g1.connect(ac.destination);o.start();o.stop(ac.currentTime+d);} 
+const sFart=()=>{tone(130,0.06,'sawtooth',0.06); setTimeout(()=>tone(90,0.08,'sawtooth',0.05),40);} 
+const sHit =()=>tone(180,0.18,'triangle',0.07);
+const sCoin=()=>{tone(760,0.05,'square',0.05); setTimeout(()=>tone(980,0.05,'square',0.04),60);} 
+
+// Basit Müzik Motoru (MP3 gerektirmez)
+const Music=(()=>{ let seq=[], idx=0, playing=false, timer=null, gainNode=null; 
+  function play(notes){ stop(); gainNode=ac.createGain(); gainNode.gain.value=0.05; gainNode.connect(ac.destination); seq=notes; idx=0; playing=true; tick(); }
+  function tick(){ if(!playing) return; const n=seq[idx%seq.length]; const o=ac.createOscillator(); const g1=ac.createGain(); o.type=n.t||'square'; o.frequency.value=n.f; g1.gain.value=n.v??0.08; o.connect(g1); g1.connect(gainNode); o.start(); o.stop(ac.currentTime+(n.d||0.16)); idx++; timer=setTimeout(tick,(n.w||200)); }
+  function stop(){ playing=false; if(timer) clearTimeout(timer); timer=null; if(gainNode){ try{gainNode.disconnect();}catch(e){} gainNode=null; }
+  return { play, stop };
+})();
+
+const THEME_CLASSIC=[
+  {f:392,w:220},{f:494,w:220},{f:587,w:220},{f:494,w:220},
+  {f:392,w:220},{f:330,w:220},{f:294,w:240},{f:330,w:240}
+];
+const THEME_DARK=[ // underworld/karanlık hisli basit motif
+  {f:220,t:'sawtooth',w:260},{f:174,t:'sawtooth',w:240},{f:196,t:'sawtooth',w:260},{f:165,t:'sawtooth',w:280},
+  {f:247,t:'triangle',w:200},{f:220,t:'triangle',w:220},{f:196,t:'triangle',w:240}
+];
+
+function setHUD(){document.getElementById('sc').textContent=score;document.getElementById('hearts').textContent='❤'.repeat(lives)||'♡';syncCoins();}
+
+function startClassic(){ currentWorld='classic'; TARGET_PIPES=10; midPauseDone=true; // klasik için yok
+  if(!S.fairy.img){alert('Düzenle bölümünden peri görselini yükle! (1. resim)');show('editScreen');return;}
+  resetAndGo(); Music.stop(); Music.play(THEME_CLASSIC);
+}
+
+// Karanlık evren: 20 boru, 10’da dur + geri sayım + müzik değişimi, borular beyaz
+let darkBgImg=null;
+function startDark(){ currentWorld='dark'; TARGET_PIPES=20; midPauseDone=false;
+  if(!S.fairy.img){alert('Düzenle bölümünden peri görselini yükle!');show('editScreen');return;}
+  resetAndGo(); Music.stop(); Music.play(THEME_CLASSIC); // ilk 10 klasik motif
+}
+
+function resetAndGo(){ running=true; paused=false; frames=0; score=0; lives=3; inv=false; passed=0; pipes=[]; coins=[]; fairy={x:120,y:cv.height*0.45,vy:0,r:22,scale:1}; setHUD(); show('gameScreen'); loop(); }
+
+function spawnPipe(){
+  const gap=(currentWorld==='dark')?140:150; const minTop=80; const maxTop=cv.height-260; const top=minTop+Math.random()*(maxTop-minTop);
+  const p={x:cv.width+20,w:68,top:top,gap:gap,passed:false}; pipes.push(p);
+  coins.push({x:p.x+p.w+40,y:p.top+p.gap*0.5+(Math.random()*40-20),r:11,got:false});
+}
+
+function loop(){ if(!running) return; requestAnimationFrame(loop); if(paused) return; update(); draw(); }
+
+function update(){
+  frames++;
+  fairy.vy+=0.48; fairy.y+=fairy.vy; if(fairy.y>cv.height-36){fairy.y=cv.height-36; fairy.vy=0; collide();}
+  if(fairy.y<16){fairy.y=16; fairy.vy=0;}
+  if(frames%84===0 && passed<TARGET_PIPES) spawnPipe();
+  pipes.forEach(p=>p.x-= (currentWorld==='dark'?2.8:2.6) ); coins.forEach(c=>c.x-= (currentWorld==='dark'?2.8:2.6) );
+  pipes.forEach(p=>{
+    const topR={x:p.x,y:0,w:p.w,h:p.top}; const botR={x:p.x,y:p.top+p.gap,w:p.w,h:cv.height-(p.top+p.gap)};
+    if(circleRect(fairy,topR)||circleRect(fairy,botR)) collide();
+    if(!p.passed && p.x+p.w<fairy.x){ p.passed=true; passed++; score++; checkMidPause(); }
+  });
+  coins.forEach(c=>{ if(!c.got && dist(fairy.x,fairy.y,c.x,c.y)<fairy.r+c.r){ c.got=true; S.coins++; sCoin(); }});
+  if(passed>=TARGET_PIPES){ finishLevel(); }
+  setHUD();
+}
+
+function checkMidPause(){ if(currentWorld!=='dark') return; if(passed===10 && !midPauseDone){ midPauseDone=true; paused=true; // ekran sayacı
+  Music.stop();
+  countdownOverlay(3,()=>{ paused=false; Music.play(THEME_DARK); });
+}}
+
+function draw(){
+  if(currentWorld==='dark') drawDarkBG(); else drawClassicBG();
+  // Borular
+  pipes.forEach(p=>{ 
+    if(currentWorld==='dark') { pipe(p.x,0,p.w,p.top,'#ffffff'); pipe(p.x,p.top+p.gap,p.w,cv.height-(p.top+p.gap),'#ffffff'); }
+    else { pipe(p.x,0,p.w,p.top,'#2ecc71'); pipe(p.x,p.top+p.gap,p.w,cv.height-(p.top+p.gap),'#2ecc71'); }
+  });
+  // Coinler
+  coins.forEach(c=>{ if(c.got) return; g.fillStyle='#ffd24d'; g.beginPath(); g.arc(c.x,c.y,c.r,0,Math.PI*2); g.fill(); g.strokeStyle='#8b6a00'; g.lineWidth=2; g.stroke(); });
+  // Peri
+  drawFairy(fairy.x,fairy.y,fairy.scale);
+  if(fairy.vy<-0.2){ g.fillStyle='rgba(60,255,120,.30)'; g.beginPath(); g.arc(fairy.x-30,fairy.y+4,14,0,Math.PI*2); g.fill(); }
+}
+
+function drawClassicBG(){ const sky=g.createLinearGradient(0,0,0,cv.height); sky.addColorStop(0,'#86d6ff'); sky.addColorStop(1,'#cbeeff'); g.fillStyle=sky; g.fillRect(0,0,cv.width,cv.height); }
+function drawDarkBG(){ if(darkBgImg){ g.drawImage(darkBgImg,0,0,cv.width,cv.height); } else { const grd=g.createLinearGradient(0,0,0,cv.height); grd.addColorStop(0,'#04050a'); grd.addColorStop(1,'#0c0f1b'); g.fillStyle=grd; g.fillRect(0,0,cv.width,cv.height);} }
+
+function pipe(x,y,w,h,color){ g.fillStyle=color; g.fillRect(x,y,w,h); g.fillStyle='rgba(255,255,255,.23)'; g.fillRect(x+5,y,7,h); g.fillStyle='rgba(0,0,0,.18)'; g.fillRect(x+w-7,y,7,h); }
+
+function drawFairy(x,y,sc){ const sz=84*sc; const ox=x-sz*0.5, oy=y-sz*0.56; if(S.fairy.img){ g.drawImage(S.fairy.img,ox,oy,sz,sz); } if(S.face.data){ const size=S.face.s*(sc*0.7); const cx=ox+(S.face.x-40)*0.9; const cy=oy+(S.face.y-50)*0.9; drawCircleImage(S.face.data,cx,cy,size); }}
+function drawCircleImage(src,x,y,size){ const r=size/2; const img=new Image(); img.src=src; g.save(); g.beginPath(); g.arc(x+r,y+r,r,0,Math.PI*2); g.clip(); g.drawImage(img,x,y,size,size); g.restore(); }
+function circleRect(c,r){ const nx=Math.max(r.x,Math.min(c.x,r.x+r.w)); const ny=Math.max(r.y,Math.min(c.y,r.y+r.h)); const dx=c.x-nx, dy=c.y-ny; return (dx*dx+dy*dy) < (c.r*c.r); }
+function dist(a,b,c,d){ return Math.hypot(a-c,b-d); }
+
+function collide(){ if(inv) return; lives--; sHit(); inv=true; setTimeout(()=>inv=false,3000); if(lives<=0) gameOver(); }
+function gameOver(){ running=false; Music.stop(); const bully=`${S.name}, bunu bile mi yapamadın mı? 5 yaşında çocuk olsa senden iyi oynar.`; showOver('Oyun Bitti',bully,false); }
+function finishLevel(){ running=false; Music.stop(); if(currentWorld==='classic'){ S.unlocked.dark=true; } else if(currentWorld==='dark'){ S.unlocked.glitch=true; } syncLocks(); showOver('Seviye Bitti','Başarmanı beklemezdim… bunu geçsen de bir sonrakini geçemezsin kesin ahahahah',true); }
+
+// Geri sayım overlay
+function countdownOverlay(n,cb){ const tID=setInterval(()=>{ draw(); g.save(); g.fillStyle='rgba(0,0,0,.55)'; g.fillRect(0,0,cv.width,cv.height); g.fillStyle='#fff'; g.font='700 56px Inter,system-ui'; g.textAlign='center'; g.fillText(n===3?"Hazır mısın?":String(n), cv.width/2, cv.height/2); g.restore(); n--; if(n<0){ clearInterval(tID); cb&&cb(); } },700); }
+
+// Over & kontroller aynı
+window.addEventListener('keydown',e=>{ if(e.code==='Space'){ jump(); } });
+cv.addEventListener('pointerdown',()=>jump());
+function jump(){ if(!running) return; fairy.vy=-7.6; sFart(); }
+
+document.getElementById('pauseBtn').onclick=()=>paused=!paused;
+document.getElementById('toMenuBtn').onclick=()=>{ running=false; Music.stop(); show('menuScreen'); }; show('menuScreen'); };
+// ============= KARANLIK BG YÜKLEME =============
+const darkBgFile=document.getElementById('darkBgFile'); const darkPrev=document.getElementById('darkBgPreview');
+darkBgFile.onchange=e=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=v=>{ const img=new Image(); img.onload=()=>{ darkBgImg=img; darkPrev.src=img.src; darkPrev.style.display='block'; }; img.src=v.target.result; }; r.readAsDataURL(f); };
+</script>
+</body>
+</html>
+
